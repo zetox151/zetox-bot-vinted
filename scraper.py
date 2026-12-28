@@ -2,6 +2,8 @@ import asyncio
 import aiohttp
 from discord_webhook import DiscordWebhook, DiscordEmbed
 import os
+import json
+from datetime import datetime
 
 print("LE SCRIPT DEMARRE")
 
@@ -20,15 +22,17 @@ RECHERCHES = {
 
 HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    'Accept': 'application/json'
+    'Accept': 'application/json',
+    'Accept-Language': 'fr-FR,fr;q=0.9'
 }
 
 async def get_items(search):
-    url = f"https://www.vinted.fr/api/v2/catalog/items?search_text={search}&price_to=80&order=newest_first&per_page=10"
+    url = f"https://www.vinted.fr/api/v2/catalog/items?search_text={search}&price_to=80&order=newest_first&per_page=20"
     async with aiohttp.ClientSession() as session:
         try:
-            await session.get("https://www.vinted.fr/", headers=HEADERS, timeout=10)
-            async with session.get(url, headers=HEADERS, timeout=10) as r:
+            await session.get("https://www.vinted.fr/", headers=HEADERS, timeout=15)
+            await asyncio.sleep(1)
+            async with session.get(url, headers=HEADERS, timeout=15) as r:
                 print(f"[{search}] Status: {r.status}")
                 if r.status == 200:
                     data = await r.json()
@@ -42,8 +46,13 @@ async def get_items(search):
             return []
 
 def send_discord(item, recherche, seuil):
+    if not WEBHOOK_URL:
+        print("ERREUR: DISCORD_WEBHOOK_URL manquant")
+        return
+        
     webhook = DiscordWebhook(url=WEBHOOK_URL)
     prix = float(item['price']['amount'])
+    total = item.get('total_item_price', {}).get('amount', prix)
 
     if prix <= seuil:
         titre = f"🔥 BONNE AFFAIRE 🔥 {item['title'][:200]}"
@@ -56,16 +65,26 @@ def send_discord(item, recherche, seuil):
     if item.get('photos'):
         embed.set_image(url=item['photos'][0]['url'])
     embed.add_embed_field(name='Prix', value=f"{prix}€", inline=True)
+    embed.add_embed_field(name='Prix total', value=f"{total}€", inline=True)
     embed.add_embed_field(name='Taille', value=item.get('size_title', 'N/A'), inline=True)
+    embed.add_embed_field(name='État', value=item.get('status', 'N/A'), inline=True)
     embed.add_embed_field(name='Recherche', value=recherche.replace('+', ' '), inline=True)
     embed.set_url(f"https://www.vinted.fr{item['path']}")
-    embed.set_footer(text='Zetox Bot Vinted')
+    embed.set_footer(text=f'Zetox Bot | {datetime.now().strftime("%H:%M")}')
     webhook.add_embed(embed)
-    webhook.execute()
-    print(f"Article envoyé: {item['title'][:50]}")
+    
+    try:
+        webhook.execute()
+        print(f"✅ Article envoyé: {item['title'][:50]}")
+    except Exception as e:
+        print(f"❌ Erreur Discord: {e}")
 
 async def main():
     print("=== DÉBUT DU SCAN ===")
+    if not WEBHOOK_URL:
+        print("❌ ERREUR: Variable DISCORD_WEBHOOK_URL non définie sur Render")
+        return
+        
     total = 0
     for recherche, seuil in RECHERCHES.items():
         items = await get_items(recherche)
