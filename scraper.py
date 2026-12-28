@@ -27,11 +27,16 @@ async def get_items(search):
         try:
             await session.get("https://www.vinted.fr/", headers=HEADERS, timeout=10)
             async with session.get(url, headers=HEADERS, timeout=10) as r:
+                print(f"[{search}] Status: {r.status}")
                 if r.status == 200:
                     data = await r.json()
-                    return data.get('items', [])
+                    items = data.get('items', [])
+                    print(f"[{search}] Articles trouvés: {len(items)}")
+                    return items
+                print(f"[{search}] Erreur HTTP {r.status}")
                 return []
-        except:
+        except Exception as e:
+            print(f"[{search}] Erreur: {e}")
             return []
 
 def send_discord(item, recherche, seuil):
@@ -57,6 +62,7 @@ def send_discord(item, recherche, seuil):
     webhook.execute()
 
 async def main():
+    print("=== DÉBUT DU SCAN ===")
     total = 0
     for recherche, seuil in RECHERCHES.items():
         items = await get_items(recherche)
@@ -66,9 +72,10 @@ async def main():
             await asyncio.sleep(1)
         await asyncio.sleep(2)
 
+    print(f"=== FIN: {total} articles envoyés ===")
     if total == 0:
         webhook = DiscordWebhook(url=WEBHOOK_URL)
-        embed = DiscordEmbed(title="Bot Vinted : Actif", description="0 article trouvé", color='ff0000')
+        embed = DiscordEmbed(title="Bot Vinted : Actif", description="0 article trouvé sur toutes les recherches", color='ff0000')
         webhook.add_embed(embed)
         webhook.execute()
 
