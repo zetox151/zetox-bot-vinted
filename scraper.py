@@ -6,23 +6,28 @@ from discord_webhook import DiscordWebhook, DiscordEmbed
 
 WEBHOOK_URL = os.environ["DISCORD_WEBHOOK_URL"]
 VINTED_URL = "https://www.vinted.fr/api/v2/catalog/items?search_text=nike+tech+fleece&price_to=50&order=newest_first&per_page=20"
+VINTED_BASE = "https://www.vinted.fr"
 
 async def get_items():
     async with aiohttp.ClientSession() as session:
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
             "Accept": "application/json, text/plain, */*",
-            "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+            "Accept-Language": "fr-FR,fr;q=0.9",
             "Referer": "https://www.vinted.fr/catalog?search_text=nike+tech+fleece",
-            "X-Requested-With": "XMLHttpRequest"
         }
+        # 1. On va sur la page d'accueil d'abord pour choper les cookies
+        async with session.get(VINTED_BASE, headers=headers) as r:
+            await r.text()
+        
+        # 2. Maintenant on tape l'API avec les cookies
         async with session.get(VINTED_URL, headers=headers) as r:
             text = await r.text()
             try:
                 data = json.loads(text)
                 return data.get("items", [])
             except:
-                print(f"Vinted a bloqué : {text[:200]}")
+                print(f"Vinted bloque encore : {text[:200]}")
                 return []
 
 def send_discord(item):
@@ -49,7 +54,7 @@ def send_discord(item):
 async def main():
     items = await get_items()
     if not items:
-        print("Aucun item ou Vinted bloque")
+        print("Aucun item trouvé ou Vinted bloque toujours")
         return
     for item in items[:5]:
         send_discord(item)
