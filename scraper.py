@@ -1,17 +1,28 @@
 import aiohttp
 import asyncio
 import os
+import json
 from discord_webhook import DiscordWebhook, DiscordEmbed
 
 WEBHOOK_URL = os.environ["DISCORD_WEBHOOK_URL"]
-VINTED_URL = "https://www.vinted.fr/api/v2/catalog/items?search_text=nike+tech+fleece&price_to=50&order=newest_first"
+VINTED_URL = "https://www.vinted.fr/api/v2/catalog/items?search_text=nike+tech+fleece&price_to=50&order=newest_first&per_page=20"
 
 async def get_items():
     async with aiohttp.ClientSession() as session:
-        headers = {"User-Agent": "Mozilla/5.0"}
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "fr-FR,fr;q=0.9",
+            "Referer": "https://www.vinted.fr/"
+        }
         async with session.get(VINTED_URL, headers=headers) as r:
-            data = await r.json()
-            return data.get("items", [])
+            text = await r.text()
+            try:
+                data = json.loads(text)
+                return data.get("items", [])
+            except:
+                print("Vinted a bloqué la requête")
+                return []
 
 def send_discord(item):
     webhook = DiscordWebhook(url=WEBHOOK_URL)
@@ -36,6 +47,9 @@ def send_discord(item):
 
 async def main():
     items = await get_items()
+    if not items:
+        print("Aucun item trouvé ou bloqué par Vinted")
+        return
     for item in items[:5]:
         send_discord(item)
         await asyncio.sleep(1)
