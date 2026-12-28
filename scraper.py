@@ -3,6 +3,8 @@ import aiohttp
 from discord_webhook import DiscordWebhook, DiscordEmbed
 import os
 
+print("LE SCRIPT DEMARRE")
+
 WEBHOOK_URL = os.getenv('DISCORD_WEBHOOK_URL')
 
 RECHERCHES = {
@@ -60,6 +62,7 @@ def send_discord(item, recherche, seuil):
     embed.set_footer(text='Zetox Bot Vinted')
     webhook.add_embed(embed)
     webhook.execute()
+    print(f"Article envoyé: {item['title'][:50]}")
 
 async def main():
     print("=== DÉBUT DU SCAN ===")
@@ -78,6 +81,7 @@ async def main():
         embed = DiscordEmbed(title="Bot Vinted : Actif", description="0 article trouvé sur toutes les recherches", color='ff0000')
         webhook.add_embed(embed)
         webhook.execute()
+        print("Aucun article trouvé")
 
 if __name__ == "__main__":
     asyncio.run(main())
