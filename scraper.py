@@ -10,10 +10,11 @@ VINTED_URL = "https://www.vinted.fr/api/v2/catalog/items?search_text=nike+tech+f
 async def get_items():
     async with aiohttp.ClientSession() as session:
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
             "Accept": "application/json, text/plain, */*",
-            "Accept-Language": "fr-FR,fr;q=0.9",
-            "Referer": "https://www.vinted.fr/"
+            "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+            "Referer": "https://www.vinted.fr/catalog?search_text=nike+tech+fleece",
+            "X-Requested-With": "XMLHttpRequest"
         }
         async with session.get(VINTED_URL, headers=headers) as r:
             text = await r.text()
@@ -21,7 +22,7 @@ async def get_items():
                 data = json.loads(text)
                 return data.get("items", [])
             except:
-                print("Vinted a bloqué la requête")
+                print(f"Vinted a bloqué : {text[:200]}")
                 return []
 
 def send_discord(item):
@@ -48,7 +49,7 @@ def send_discord(item):
 async def main():
     items = await get_items()
     if not items:
-        print("Aucun item trouvé ou bloqué par Vinted")
+        print("Aucun item ou Vinted bloque")
         return
     for item in items[:5]:
         send_discord(item)
