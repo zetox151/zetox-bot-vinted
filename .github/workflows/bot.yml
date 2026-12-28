@@ -1,8 +1,9 @@
 name: Vinted Bot
 on:
-  workflow_dispatch:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/5 * * * *'  # toutes les 5 min = max GitHub
+  workflow_dispatch:       # bouton "Run workflow" pour lancer à la main
+
 jobs:
   run:
     runs-on: ubuntu-latest
