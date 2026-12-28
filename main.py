@@ -17,7 +17,8 @@ seen = set()
 async def fetch_vinted():
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml"
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "fr-FR,fr;q=0.9"
     }
     async with aiohttp.ClientSession() as session:
         async with session.get(URL, headers=headers) as r:
@@ -26,26 +27,49 @@ async def fetch_vinted():
                 return []
             html = await r.text()
             
-            # Nouvelle méthode : cherche le JSON dans la page
-            match = re.search(r'<script type="application/json" data-js-react-on-rails-store="MainStore">({.*?})</script>', html)
-            if not match:
-                print(">>> Pas de JSON trouvé")
-                return []
-                
-            data = json.loads(match.group(1))
-            items = data.get("items", {}).get("catalogItems", {}).get("byId", {})
+            # Méthode 1 : Cherche __NEXT_DATA__ de Next.js
+            match = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', html)
+            if match:
+                try:
+                    data = json.loads(match.group(1))
+                    items = data["props"]["pageProps"]["items"]
+                    results = []
+                    for item in items:
+                        item_id = str(item["id"])
+                        if item_id not in seen:
+                            seen.add(item_id)
+                            results.append({
+                                "title": item["title"],
+                                "price": item["price"]["amount"],
+                                "url": f"https://www.vinted.fr{item['url']}",
+                                "img": item["photo"]["url"]
+                            })
+                    print(f">>> {len(results)} articles recus du JSON")
+                    return results
+                except:
+                    pass
             
+            # Méthode 2 : Fallback BeautifulSoup si le JSON bouge
+            print(">>> JSON Next.js pas trouvé, fallback HTML")
+            soup = BeautifulSoup(html, "html.parser")
             results = []
-            for item_id, item in items.items():
-                if item_id not in seen:
-                    seen.add(item_id)
+            for a in soup.select('a[href*="/items/"]'):
+                href = a.get("href", "")
+                if "/items/" in href and href not in seen:
+                    seen.add(href)
+                    title = a.get("title") or a.text.strip() or "Sans titre"
+                    price_tag = a.find_next(string=re.compile(r"\d+\s*€"))
+                    price = re.search(r"(\d+)", price_tag).group(1) if price_tag else "?"
+                    img = a.find("img")
+                    img_url = img["src"] if img else ""
+                    
                     results.append({
-                        "title": item.get("title", "Sans titre"),
-                        "price": item.get("price", {}).get("amount", "?"),
-                        "url": f"https://www.vinted.fr{item.get('path')}",
-                        "img": item.get("photo", {}).get("url", "")
+                        "title": title,
+                        "price": price,
+                        "url": f"https://www.vinted.fr{href}" if href.startswith("/") else href,
+                        "img": img_url
                     })
-            print(f">>> {len(results)} articles recus")
+            print(f">>> {len(results)} articles recus du HTML")
             return results
 
 @client.event
