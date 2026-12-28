@@ -17,42 +17,26 @@ def send_discord(item):
     webhook = DiscordWebhook(url=WEBHOOK_URL)
     
     prix = float(item["price"]["amount"])
-    prix_total = round(prix * 1.07, 2)  # +7% frais Vinted
+    prix_total = round(prix * 1.07, 2)
     url_article = f"https://www.vinted.fr{item['path']}"
     
-    # 1. TITRE comme sur l'image : "37,45 € · Titre"
+    # TITRE : "37,45 € · Ensemble Nike Running Division"
     embed = DiscordEmbed(
         title=f"{prix} € · {item['title']}",
         url=url_article,
         color="5865F2"
     )
     
-    # 2. GRANDE IMAGE comme sur l'image
+    # GRANDE IMAGE
     embed.set_image(url=item["photo"]["url"])
     
-    # 3. BOUTONS comme sur l'image - Discord les affiche en liens
-    embed.add_embed_field(
-        name="",
-        value=f"[Voir sur Vinted]({url_article})",
-        inline=True
-    )
-    embed.add_embed_field(
-        name="",
-        value=f"[🛒 Commander avant]({url_article})",
-        inline=True
-    )
-    embed.add_embed_field(
-        name="",
-        value=f"[Contacter]({url_article})",
-        inline=True
-    )
-    embed.add_embed_field(
-        name="",
-        value=f"[Tableau de bord]({url_article})",
-        inline=True
-    )
+    # 4 BOUTONS comme sur ton image
+    embed.add_embed_field(name="", value=f"[Voir sur Vinted]({url_article})", inline=True)
+    embed.add_embed_field(name="", value=f"[🛒 Commander avant]({url_article})", inline=True)
+    embed.add_embed_field(name="", value=f"[Contacter]({url_article})", inline=True)
+    embed.add_embed_field(name="", value=f"[Tableau de bord]({url_article})", inline=True)
     
-    # 4. FOOTER comme sur l'image : prix total + taille + état
+    # FOOTER : "35,00 € + protection acheteurs · M · Neuf sans étiquette · Nike"
     taille = item.get("size_title", "N/A")
     etat = item.get("status", "N/A")
     marque = item.get("brand_title", "Nike")
