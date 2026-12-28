@@ -1,59 +1,75 @@
 import discord
+import aiohttp
 import asyncio
 import os
-import aiohttp
 from bs4 import BeautifulSoup
+import json
+import re
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 CHANNEL_ID = int(os.getenv("CHANNEL_ID"))
-
-URL = "https://www.vinted.fr/catalog?search_text=nike+tech&price_to=50&order=newest_first"
+URL = "https://www.vinted.fr/catalog?search_text=nike+tech+fleece&price_to=50&order=newest_first"
 
 intents = discord.Intents.default()
-bot = discord.Client(intents=intents)
+client = discord.Client(intents=intents)
+seen = set()
 
-@bot.event
+async def fetch_vinted():
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml"
+    }
+    async with aiohttp.ClientSession() as session:
+        async with session.get(URL, headers=headers) as r:
+            print(f">>> Status code : {r.status}")
+            if r.status != 200:
+                return []
+            html = await r.text()
+            
+            # Nouvelle méthode : cherche le JSON dans la page
+            match = re.search(r'<script type="application/json" data-js-react-on-rails-store="MainStore">({.*?})</script>', html)
+            if not match:
+                print(">>> Pas de JSON trouvé")
+                return []
+                
+            data = json.loads(match.group(1))
+            items = data.get("items", {}).get("catalogItems", {}).get("byId", {})
+            
+            results = []
+            for item_id, item in items.items():
+                if item_id not in seen:
+                    seen.add(item_id)
+                    results.append({
+                        "title": item.get("title", "Sans titre"),
+                        "price": item.get("price", {}).get("amount", "?"),
+                        "url": f"https://www.vinted.fr{item.get('path')}",
+                        "img": item.get("photo", {}).get("url", "")
+                    })
+            print(f">>> {len(results)} articles recus")
+            return results
+
+@client.event
 async def on_ready():
-    print("Bot Vinted connecte !")
-    bot.loop.create_task(check_vinted())
-
-async def check_vinted():
-    await bot.wait_until_ready()
-    channel = bot.get_channel(CHANNEL_ID)
-    seen = set()
+    print("=== DEMARRAGE BOT ===")
+    print(f"Bot Vinted connecte !")
+    channel = client.get_channel(CHANNEL_ID)
     
     while True:
         try:
-            headers = {"User-Agent": "Mozilla/5.0"}
-            async with aiohttp.ClientSession() as session:
-                async with session.get(URL, headers=headers) as r:
-                    print(f">>> Status code : {r.status}")
-                    html = await r.text()
-                    
-            soup = BeautifulSoup(html, 'html.parser')
-            items = soup.select('div[class*="feed-grid__item"]')
-            print(f">>> {len(items)} articles recus du HTML")
-            
-            for item in items[:5]:
-                link_tag = item.select_one('a')
-                if not link_tag: continue
-                link = "https://www.vinted.fr" + link_tag['href']
-                if link in seen: continue
-                seen.add(link)
-                
-                title = item.select_one('div[class*="ItemBox_title"]').text.strip() if item.select_one('div[class*="ItemBox_title"]') else "Sans titre"
-                price = item.select_one('div[class*="ItemBox_price"]').text.strip() if item.select_one('div[class*="ItemBox_price"]') else "?"
-                img = item.select_one('img')
-                img_url = img['src'] if img else None
-                
-                embed = discord.Embed(title=title, url=link, description=f"**Prix : {price}**")
-                if img_url: embed.set_image(url=img_url)
+            items = await fetch_vinted()
+            for item in items:
+                embed = discord.Embed(
+                    title=item["title"][:256],
+                    url=item["url"],
+                    color=0x09B1EC
+                )
+                embed.add_field(name="Prix", value=f"{item['price']} €", inline=True)
+                if item["img"]:
+                    embed.set_image(url=item["img"])
                 await channel.send(embed=embed)
                 await asyncio.sleep(1)
-                
         except Exception as e:
             print(f"Erreur: {e}")
-            
         await asyncio.sleep(60)
 
-bot.run(TOKEN)
+client.run(TOKEN)
