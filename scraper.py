@@ -7,7 +7,6 @@ from discord_webhook import DiscordWebhook, DiscordEmbed
 
 WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
 URL = "https://www.vinted.fr/catalog?search_text=nike+tech+fleece&price_to=50&order=newest_first"
-seen = set()
 
 async def fetch_vinted():
     headers = {
@@ -20,39 +19,53 @@ async def fetch_vinted():
             if r.status != 200: return []
             html = await r.text()
             match = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', html)
-            if not match: 
-                print(">>> Pas de JSON trouvé")
-                return []
+            if not match: return []
             data = json.loads(match.group(1))
             items = data["props"]["pageProps"]["items"]
+            
             results = []
             for item in items:
-                item_id = str(item["id"])
-                if item_id not in seen:
-                    seen.add(item_id)
-                    results.append({
-                        "title": item["title"],
-                        "price": item["price"]["amount"],
-                        "url": f"https://www.vinted.fr{item['url']}",
-                        "img": item["photo"]["url"]
-                    })
+                results.append({
+                    "title": item["title"],
+                    "price": item["price"]["amount"],
+                    "url": f"https://www.vinted.fr{item['url']}",
+                    "img": item["photo"]["url"],
+                    "size": item.get("size_title", "N/A"),
+                    "status": item.get("status", "N/A"),
+                    "brand": item.get("brand_title", "Nike")
+                })
             print(f">>> {len(results)} articles recus")
             return results
 
 async def main():
-    print("=== DEMARRAGE SCRAPER RENDER ===")
+    print("=== DEMARRAGE SCRAPER RENDER - MODE DÉTAILLÉ ===")
     while True:
         try:
             items = await fetch_vinted()
             for item in items:
                 webhook = DiscordWebhook(url=WEBHOOK_URL)
-                embed = DiscordEmbed(title=item["title"][:256], url=item["url"], color=0x09B1EC)
-                embed.add_field(name="Prix", value=f"{item['price']} €", inline=True)
-                if item["img"]: embed.set_thumbnail(url=item["img"])
+                
+                # Embed propre avec tout détaillé
+                embed = DiscordEmbed(
+                    title=item["title"][:256],
+                    url=item["url"],  # Lien cliquable sur le titre
+                    color=0x09B1EC
+                )
+                embed.add_field(name="💰 Prix", value=f"**{item['price']} €**", inline=True)
+                embed.add_field(name="📏 Taille", value=item["size"], inline=True)
+                embed.add_field(name="✨ État", value=item["status"], inline=True)
+                embed.add_field(name="🔗 Lien", value=f"[Voir sur Vinted]({item['url']})", inline=False)
+                
+                if item["img"]: 
+                    embed.set_image(url=item["img"])  # Grande photo
+                
+                embed.set_footer(text="Zetox Bot Vinted")
+                
                 webhook.add_embed(embed)
                 webhook.execute()
-                await asyncio.sleep(1)
-        except Exception as e: print(f"Erreur: {e}")
-        await asyncio.sleep(60)
+                await asyncio.sleep(1)  # 1s entre chaque pour pas spam
+        except Exception as e: 
+            print(f"Erreur: {e}")
+        await asyncio.sleep(60)  # Scan toutes les 60s
 
 if __name__ == "__main__": asyncio.run(main())
